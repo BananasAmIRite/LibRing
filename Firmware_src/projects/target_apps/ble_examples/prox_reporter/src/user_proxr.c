@@ -63,6 +63,8 @@ static led_gpios theLedGpiosHigh[] = {
         {GPIO_PORT_2, GPIO_PIN_9},
 };
 
+uint32_t packet_count = 0; 
+
 
 
 uint8_t LED_Buffer[6] = {0x00,0x00,0x00,0x00,0x00,0x00};
@@ -212,41 +214,66 @@ void refreshMenu()
             // Keep the 6th byte unused/zero.
             LED_Buffer[5] = 0x00;
         } else {
-            LED_Buffer[0] = 0; // 0b0100000; // 0b01111000; 
-            LED_Buffer[1] = 0; // 0b0100000; // 0b01110000; 
-            LED_Buffer[2] = 0; // 0b01111000; 
-            LED_Buffer[3] = 0; // 0b01110000; 
-            LED_Buffer[4] = 0; // 0b01111000; 
-            LED_Buffer[5] = 0x00; 
-            // LED_Buff_setInt(led_value, LED_Buffer, 5);
+            // LED_Buffer[0] = 0; // 0b0100000; // 0b01111000; 
+            // LED_Buffer[1] = 0; // 0b0100000; // 0b01110000; 
+            // LED_Buffer[2] = 0; // 0b01111000; 
+            // LED_Buffer[3] = 0; // 0b01110000; 
+            // LED_Buffer[4] = 0; // 0b01111000; 
+            // LED_Buffer[5] = 0x00; 
+            LED_Buff_setInt(led_value, LED_Buffer, 5);
         }
 }
+
+uint8_t accel_update_cnt = 0; 
 
 static void timer_cb(void)
 {
     // static uint8_t accel_counter = 0; 
 
-    if(LED_Display_state) {
-        // on each timer callback, swap LED lines so that each line is written to
-        // after each line has been written to, refresh the menu
-            current_line++;
-            current_line%=6;
-            if(current_line == 0)
-            {
-                    counter_ms++;
-                    if(counter_ms >=55)// every 495ms
-                    {
-                        counter_ms = 0;
-                        counter_time++;
-                        arch_printf("Time %i MS: %i\r\n", realUnix, lld_evt_time_get());
-                        //if(realUnix - turnOnTime >= 10)
-                            //       LED_GPIO_mode(0);
-                    }
-                    memset(LED_Buffer,0x00,sizeof(LED_Buffer));
-                    refreshMenu();
-            }
+    // if(LED_Display_state) {
+    //     // on each timer callback, swap LED lines so that each line is written to
+    //     // after each line has been written to, refresh the menu
+    //         current_line++;
+    //         current_line%=6;
+    //         if(current_line == 0)
+    //         {
+    //                 counter_ms++;
+    //                 if(counter_ms >=55)// every 495ms
+    //                 {
+    //                     counter_ms = 0;
+    //                     counter_time++;
+    //                     arch_printf("Time %i MS: %i\r\n", realUnix, lld_evt_time_get());
+    //                     //if(realUnix - turnOnTime >= 10)
+    //                         //       LED_GPIO_mode(0);
+    //                 }
+    //                 memset(LED_Buffer,0x00,sizeof(LED_Buffer));
+    //                 refreshMenu();
+    //         }
 
-            LED_write(LED_Buffer, current_line);
+    //         LED_write(LED_Buffer, current_line);
+    // }
+
+    if (user_state == FLUID_MODE) {
+        accel_update_cnt = (accel_update_cnt + 1) % 16;  // 16*1.25ms = 20 ms?
+        if (accel_update_cnt == 0) {
+            accel_data_t data;
+            // accel_cmd_readaccel(&data);
+            // // cache converted-to-mg values for display (avoid I2C from ISR)
+            // {
+            //     accel_data_t mg = data;
+            //     accel_convert_to_mg(&mg, sens);
+            //     g_last_accel_mg = mg;
+            // }
+
+            #if (BLE_CUSTOM1_SERVER)
+                data.x = (int16_t)(packet_count & 0xFFFF);
+                data.y = (int16_t)((packet_count >> 16) & 0xFFFF);
+                data.z = 0; 
+                packet_count++;
+                update_accel_data(&sens, &data); // Send real accelerometer data (raw)
+                notify_accel_data(&sens, &data); // notify corresponding devices
+            #endif
+        }
     }
 }
 
@@ -317,68 +344,58 @@ static void main_timer_cb(void) {
         //     notify_accel_data(&sens, &data);
         // #endif
 
-        accel_data_t data;
-        accel_cmd_readaccel(&data);
-        // cache converted-to-mg values for display (avoid I2C from ISR)
-        {
-            accel_data_t mg = data;
-            accel_convert_to_mg(&mg, sens);
-            g_last_accel_mg = mg;
-        }
 
-        #if (BLE_CUSTOM1_SERVER)
-            update_accel_data(&sens, &data); // Send real accelerometer data (raw)
-            notify_accel_data(&sens, &data); // notify corresponding devices
-        #endif
-
-        user_run = true;
+        user_run = false;
     } else if (user_state == BATT_MODE) {
         LED_GPIO_mode(1); 
         led_value = 88888;
         
         user_run = false; 
-    } else if (user_state == BT_INIT) {
+    // } else if (user_state == BT_INIT) {
         
-        // // Skip accelerometer reads - just send test data
-        // accel_data_t data; 
-        // accel_cmd_readaccel(&data); 
-        // accel_convert_to_mg(&data, sens); 
+    //     // // Skip accelerometer reads - just send test data
+    //     // accel_data_t data; 
+    //     // accel_cmd_readaccel(&data); 
+    //     // accel_convert_to_mg(&data, sens); 
 
-        // #if (BLE_CUSTOM1_SERVER)
-        //     uint8_t out = update_accel_data(&data);
-        //     led_value = out; 
-        // #endif
+    //     // #if (BLE_CUSTOM1_SERVER)
+    //     //     uint8_t out = update_accel_data(&data);
+    //     //     led_value = out; 
+    //     // #endif
 
-        LED_GPIO_mode(0); 
-        arch_force_active_mode();
+    //     LED_GPIO_mode(0); 
+    //     arch_force_active_mode();
         
-        // Reinitialize and reconfigure accelerometer in case it was powered down during sleep
-        accel_init();
-        accel_config();
+    //     // Reinitialize and reconfigure accelerometer in case it was powered down during sleep
+    //     accel_init();
+    //     accel_config();
 
         
-        user_run = false; 
-        // user_run = true;
-    } else if (user_state == BT_NOTIF) {
-        // Force active mode to prevent sleep from powering down I2C peripheral
+    //     user_run = false; 
+    //     // user_run = true;
+    // } else if (user_state == BT_NOTIF) {
+    //     // Force active mode to prevent sleep from powering down I2C peripheral
         
-        // Read accelerometer data
-        accel_data_t data;
-        accel_cmd_readaccel(&data);
-        // cache converted-to-mg values for display (avoid I2C from ISR)
-        {
-            accel_data_t mg = data;
-            accel_convert_to_mg(&mg, sens);
-            g_last_accel_mg = mg;
-        }
+    //     // Read accelerometer data
+    //     accel_data_t data;
+    //     accel_cmd_readaccel(&data);
+    //     // cache converted-to-mg values for display (avoid I2C from ISR)
+    //     {
+    //         accel_data_t mg = data;
+    //         accel_convert_to_mg(&mg, sens);
+    //         g_last_accel_mg = mg;
+    //     }
 
-        #if (BLE_CUSTOM1_SERVER)
-            update_accel_data(&sens, &data); // Send real accelerometer data (raw)
-            notify_accel_data(&sens, &data); // notify corresponding devices
-        #endif
+    //     #if (BLE_CUSTOM1_SERVER)
+    //         data.x = (int16_t)(packet_count & 0xFFFF);
+    //         data.y = (int16_t)((packet_count >> 16) & 0xFFFF);
+    //         packet_count++;
+    //         update_accel_data(&sens, &data); // Send real accelerometer data (raw)
+    //         notify_accel_data(&sens, &data); // notify corresponding devices
+    //     #endif
         
         
-        user_run = true; // Continuous updates
+    //     user_run = true; // Continuous updates
     } else {
         // Restore sleep mode after operations complete
         arch_restore_sleep_mode();
@@ -403,14 +420,14 @@ void start_refresh_timer(void)
         // Set timer with 2MHz source clock divided by 10 so Fclk = 2MHz/10 = 200kHz
         timer0_init(TIM0_CLK_FAST, PWM_MODE_ONE, TIM0_CLK_DIV_BY_10);
         // reload value for 100ms (T = 1/200kHz * RELOAD_100MS = 0,000005 * 20000 = 100ms)
-        timer0_set_pwm_on_counter(300);
+        timer0_set_pwm_on_counter(250);
         timer0_register_callback(timer_cb);
 }
 
 void start_main_timer(void) {
     // Timer interval in 10ms units (50 = 500ms, 10 = 100ms, 5 = 50ms)
     // Safe range: 5-10 (50-100ms) for 10-20Hz update rate
-    main_timer_hnd = app_easy_timer(10, main_timer_cb); // 50ms = 20Hz
+    main_timer_hnd = app_easy_timer(1, main_timer_cb); // 50ms = 20Hz
 }
 
 static void app_wakeup_cb(void)

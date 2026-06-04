@@ -234,8 +234,8 @@ typedef enum {
     
     FLUID_MODE, 
     BATT_MODE, 
-    BT_INIT, 
-    BT_NOTIF, 
+    // BT_INIT, 
+    // BT_NOTIF, 
     NUM_STATES
 } user_state_t;
 
